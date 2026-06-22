@@ -17,8 +17,10 @@ import androidx.lifecycle.lifecycleScope
 import androidx.recyclerview.widget.RecyclerView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.topjohnwu.superuser.nio.FileSystemManager
 import io.github.a13e300.ksuwebui.databinding.ActivityMainBinding
+import io.github.a13e300.ksuwebui.databinding.DialogRemoteUrlBinding
 import io.github.a13e300.ksuwebui.databinding.ItemModuleBinding
 import androidx.core.net.toUri
 import androidx.core.content.edit
@@ -107,6 +109,29 @@ class MainActivity : AppCompatActivity(), FileSystemService.Listener {
                 val newValue = !it.isChecked
                 prefs.edit { putBoolean("enable_monet", newValue) }
                 it.isChecked = newValue
+                true
+            }
+        }
+        menu.findItem(R.id.open_remote_url).apply {
+            setOnMenuItemClickListener {
+                val dialogBinding = DialogRemoteUrlBinding.inflate(layoutInflater)
+                dialogBinding.url.setText(prefs.getString("last_remote_url", null))
+
+                MaterialAlertDialogBuilder(this@MainActivity)
+                    .setTitle(R.string.open_remote_url_title)
+                    .setView(dialogBinding.root)
+                    .setPositiveButton(android.R.string.ok) { _, _ ->
+                        val url = dialogBinding.url.text.toString().trim()
+                        if (url.isNotEmpty()) {
+                            prefs.edit { putString("last_remote_url", url) }
+                            startActivity(
+                                Intent(this@MainActivity, WebUIActivity::class.java)
+                                    .putExtra("url", url)
+                            )
+                        }
+                    }
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show()
                 true
             }
         }
