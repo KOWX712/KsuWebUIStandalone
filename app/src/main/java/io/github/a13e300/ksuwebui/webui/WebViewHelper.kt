@@ -1,6 +1,7 @@
 package io.github.a13e300.ksuwebui.webui
 
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
@@ -27,6 +28,10 @@ import java.io.File
 private const val WEB_DOMAIN = "mui.kernelsu.org"
 private const val KSU_SCHEME = "ksu"
 private const val ICON_HOST = "icon"
+
+private fun loadDownloadJs(context: Context): String = runCatching {
+    context.assets.open("webview/download.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
+}.getOrDefault("")
 
 fun WebUIActivity.prepareWebView(state: WebUIState): Boolean {
     val remoteUrl = intent.getStringExtra("url")
@@ -67,10 +72,21 @@ fun WebUIActivity.initWebView(fs: FileSystemManager?, state: WebUIState) {
     }
 
     state.webView?.apply {
-        addJavascriptInterface(WebViewInterface(state), "ksu")
+        val webViewInterface = WebViewInterface(state)
+        val downloadInterface = WebUIDownloadInterface(state)
+        state.webViewInterface = webViewInterface
+        state.downloadInterface = downloadInterface
+
+        addJavascriptInterface(webViewInterface, "ksu")
+        addJavascriptInterface(downloadInterface, "ksu_download")
+        setDownloadListener { url, _, _, _, _ ->
+            val fileName = runCatching { Uri.parse(url).lastPathSegment }.getOrNull()
+            downloadInterface.downloadUrl(url, fileName)
+        }
         setWebViewClient(createWebViewClient(state, assetLoader))
         webChromeClient = createWebChromeClient(state)
         loadUrl(state.remoteUrl ?: "https://$WEB_DOMAIN/index.html")
+        evaluateJavascript(loadDownloadJs(context), null)
     }
 }
 
@@ -118,7 +134,7 @@ private fun WebUIActivity.createWebViewClient(
                     )
                 }
                 if (path == "internal/colors.css") {
-                    val prefs = getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+                    val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
                     val enableMonet = prefs.getBoolean("enable_monet", true)
                     val css = if (enableMonet) MonetColorsProvider.getColorsCss() else ""
                     return WebResourceResponse(
@@ -132,11 +148,18 @@ private fun WebUIActivity.createWebViewClient(
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
-            val prefs = getSharedPreferences("settings", android.content.Context.MODE_PRIVATE)
+            val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
             if (prefs.getBoolean("enable_web_debugging", BuildConfig.DEBUG)) {
                 val erudaJs = assets.open("eruda.min.js").bufferedReader().use { it.readText() }
                 view?.evaluateJavascript("if (!window.eruda) { $erudaJs eruda.init(); }", null)
             }
+            view?.evaluateJavascript(loadDownloadJs(this@createWebViewClient), null)
+        }
+
+        override fun doUpdateVisitedHistory(view: WebView?, url: String?, isReload: Boolean) {
+            // Re-inject after in-page navigations; download.js guards against double injection.
+            view?.evaluateJavascript(loadDownloadJs(this@createWebViewClient), null)
+            super.doUpdateVisitedHistory(view, url, isReload)
         }
     }
 }

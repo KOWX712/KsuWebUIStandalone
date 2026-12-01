@@ -18,6 +18,7 @@ import io.github.a13e300.ksuwebui.WebUIActivity
 import io.github.a13e300.ksuwebui.services.AppList
 import io.github.a13e300.ksuwebui.util.createRootShell
 import io.github.a13e300.ksuwebui.util.withNewRootShell
+import io.github.a13e300.ksuwebui.webui.file.KsuIO
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -134,7 +135,7 @@ class WebViewInterface(private val state: WebUIState) {
 
         completableFuture.thenAccept { result ->
             val emitExitCode =
-                "(function() { try { ${callbackFunc}.emit('exit', ${result.code}); } catch(e) { console.error(`emitExit error: \${e}`); } })();"
+                $$"(function() { try { $${callbackFunc}.emit('exit', $${result.code}); } catch(e) { console.error(`emitExit error: ${e}`); } })();"
             webView.post {
                 webView.evaluateJavascript(emitExitCode, null)
             }
@@ -256,6 +257,13 @@ class WebViewInterface(private val state: WebUIState) {
         if (ctx is Activity) {
             ctx.finish()
         }
+    }
+
+    @JavascriptInterface
+    fun io() = KsuIO
+
+    fun destroy() {
+        KsuIO.destroy()
     }
 }
 

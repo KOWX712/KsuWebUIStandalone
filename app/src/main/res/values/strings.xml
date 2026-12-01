@@ -11,4 +11,12 @@
     <string name="open_remote_url">Remote URL</string>
     <string name="open_remote_url_title">Open Remote URL</string>
     <string name="open_remote_url_warning">Warning: WebUI exposes privileged APIs. Use it for local development only.</string>
+    <string name="start_downloading">Start downloading</string>
+    <string name="download_failed">Download failed: %s</string>
+    <string name="webui_download_channel_name">WebUI downloads</string>
+    <string name="webui_download_complete_title">Download complete</string>
+    <string name="webui_download_complete">Saved %s</string>
+    <string name="webui_download_failed_title">Download failed</string>
+    <string name="webui_download_failed">Failed to save %s</string>
+    <string name="webui_download_open">Open</string>
 </resources>
