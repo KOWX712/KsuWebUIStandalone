@@ -164,6 +164,12 @@ class WebUIActivity : ComponentActivity(), FileSystemService.Listener {
     override fun onDestroy() {
         super.onDestroy()
         FileSystemService.removeListener(this)
+        webUIState.filePathCallback?.onReceiveValue(null)
+        webUIState.filePathCallback = null
+        webUIState.downloadInterface?.destroy()
+        webUIState.downloadInterface = null
+        webUIState.webViewInterface?.destroy()
+        webUIState.webViewInterface = null
         webUIState.webView?.destroy()
     }
 }

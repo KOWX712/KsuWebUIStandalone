@@ -5,6 +5,8 @@ import io.github.a13e300.ksuwebui.ui.Insets
 
 class WebUIState {
     var webView: WebView? = null
+    var webViewInterface: WebViewInterface? = null
+    var downloadInterface: WebUIDownloadInterface? = null
     lateinit var moduleDir: String
     var moduleName: String = ""
     var insets: Insets = Insets(0, 0, 0, 0)
