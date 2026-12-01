@@ -19,8 +19,11 @@ import com.topjohnwu.superuser.nio.FileSystemManager
 import io.github.a13e300.ksuwebui.BuildConfig
 import io.github.a13e300.ksuwebui.WebUIActivity
 import io.github.a13e300.ksuwebui.databinding.DialogJsPromptBinding
+import io.github.a13e300.ksuwebui.services.AppInfo
+import io.github.a13e300.ksuwebui.services.AppList
 import io.github.a13e300.ksuwebui.ui.MonetColorsProvider
 import io.github.a13e300.ksuwebui.util.AppIconUtil
+import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -32,6 +35,10 @@ private const val ICON_HOST = "icon"
 private fun loadDownloadJs(context: Context): String = runCatching {
     context.assets.open("webview/download.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
 }.getOrDefault("")
+
+internal fun webUIApps(): List<AppInfo> = runBlocking {
+    AppList.loadApps(useCache = true)
+}
 
 fun WebUIActivity.prepareWebView(state: WebUIState): Boolean {
     val remoteUrl = intent.getStringExtra("url")
