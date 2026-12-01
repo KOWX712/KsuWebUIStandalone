@@ -15,10 +15,10 @@ import com.topjohnwu.superuser.CallbackList
 import com.topjohnwu.superuser.ShellUtils
 import com.topjohnwu.superuser.internal.UiThreadHandler
 import io.github.a13e300.ksuwebui.WebUIActivity
-import io.github.a13e300.ksuwebui.services.AppList
 import io.github.a13e300.ksuwebui.util.createRootShell
 import io.github.a13e300.ksuwebui.util.withNewRootShell
 import io.github.a13e300.ksuwebui.webui.file.KsuIO
+import io.github.a13e300.ksuwebui.webui.pm.KsuPm
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -201,9 +201,10 @@ class WebViewInterface(private val state: WebUIState) {
         return currentModuleInfo.toString()
     }
 
+    @Deprecated("Use ksu.pm().listPackages() instead")
     @JavascriptInterface
     fun listPackages(type: String): String {
-        val packageNames = AppList.getApplist()
+        val packageNames = webUIApps()
             .filter { appInfo ->
                 val flags = appInfo.packageInfo.applicationInfo?.flags ?: 0
                 when (type.lowercase()) {
@@ -222,11 +223,12 @@ class WebViewInterface(private val state: WebUIState) {
         return jsonArray.toString()
     }
 
+    @Deprecated("Use ksu.pm().getPackagesInfo() instead")
     @JavascriptInterface
     fun getPackagesInfo(packageNamesJson: String): String {
         val packageNames = JSONArray(packageNamesJson)
         val jsonArray = JSONArray()
-        val appMap = AppList.getApplist().associateBy { it.packageName }
+        val appMap = webUIApps().associateBy { it.packageName }
         for (i in 0 until packageNames.length()) {
             val pkgName = packageNames.getString(i)
             val appInfo = appMap[pkgName]
@@ -261,6 +263,9 @@ class WebViewInterface(private val state: WebUIState) {
 
     @JavascriptInterface
     fun io() = KsuIO
+
+    @JavascriptInterface
+    fun pm() = KsuPm
 
     fun destroy() {
         KsuIO.destroy()

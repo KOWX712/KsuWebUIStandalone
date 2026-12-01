@@ -18,19 +18,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.ActivityResultLauncher
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.view.ViewCompat
-import androidx.lifecycle.lifecycleScope
 import com.google.android.material.progressindicator.CircularProgressIndicator
 import com.topjohnwu.superuser.nio.FileSystemManager
-import io.github.a13e300.ksuwebui.services.AppList
 import io.github.a13e300.ksuwebui.services.FileSystemService
 import io.github.a13e300.ksuwebui.ui.MonetColorsProvider
 import io.github.a13e300.ksuwebui.webui.WebUIState
 import io.github.a13e300.ksuwebui.webui.initWebView
 import io.github.a13e300.ksuwebui.webui.prepareWebView
 import io.github.a13e300.ksuwebui.webui.setupWebUIScreen
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 @SuppressLint("SetJavaScriptEnabled")
 class WebUIActivity : ComponentActivity(), FileSystemService.Listener {
@@ -93,21 +88,14 @@ class WebUIActivity : ComponentActivity(), FileSystemService.Listener {
             webUIState.filePathCallback = null
         }
 
-        lifecycleScope.launch(Dispatchers.IO) {
-            if (AppList.getApplist().isEmpty()) {
-                AppList.getApps(this@WebUIActivity)
-            }
-            withContext(Dispatchers.Main) {
-                if (prepareWebView(webUIState)) {
-                    val container = FrameLayout(this@WebUIActivity)
-                    setupWebUIScreen(webUIState, container)
-                    updateTaskDescription()
-                    if (webUIState.remoteUrl != null) {
-                        initWebView(null, webUIState)
-                    } else {
-                        FileSystemService.start(this@WebUIActivity)
-                    }
-                }
+        if (prepareWebView(webUIState)) {
+            val container = FrameLayout(this@WebUIActivity)
+            setupWebUIScreen(webUIState, container)
+            updateTaskDescription()
+            if (webUIState.remoteUrl != null) {
+                initWebView(null, webUIState)
+            } else {
+                FileSystemService.start(this@WebUIActivity)
             }
         }
     }

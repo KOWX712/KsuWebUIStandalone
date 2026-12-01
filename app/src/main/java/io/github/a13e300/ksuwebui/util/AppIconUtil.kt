@@ -8,7 +8,7 @@ import android.graphics.drawable.Drawable
 import android.util.LruCache
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.scale
-import io.github.a13e300.ksuwebui.services.AppList
+import io.github.a13e300.ksuwebui.webui.webUIApps
 
 object AppIconUtil {
     // Limit cache size to 200 icons
@@ -16,8 +16,7 @@ object AppIconUtil {
     private val iconCache = LruCache<String?, Bitmap?>(CACHE_SIZE)
 
     fun getAppIconDrawable(context: Context, packageName: String): Drawable? {
-        val appList = AppList.getApplist()
-        val appDetail = appList.find { it.packageName == packageName }
+        val appDetail = webUIApps().find { it.packageName == packageName }
         return appDetail?.packageInfo?.applicationInfo?.loadIcon(context.packageManager)
     }
 

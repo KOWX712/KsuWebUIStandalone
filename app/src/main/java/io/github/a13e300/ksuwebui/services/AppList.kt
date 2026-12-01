@@ -10,23 +10,48 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import com.topjohnwu.superuser.ipc.RootService
+import io.github.a13e300.ksuwebui.App
 import io.github.a13e300.ksuwebui.IKsuWebuiStandaloneInterface
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 
 data class AppInfo(val packageInfo: PackageInfo, val label: String) {
     val packageName: String get() = packageInfo.packageName
+    val uid: Int get() = packageInfo.applicationInfo?.uid ?: 0
 }
 
 object AppList {
-    private var cachedApps: List<AppInfo>? = null
+    private val lock = Any()
+    private var cachedApps: List<AppInfo> = emptyList()
+    private var appListScan: Deferred<List<AppInfo>>? = null
+    private val scanScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    fun getApplist(): List<AppInfo> {
-        return cachedApps ?: emptyList()
+    fun getApplist(): List<AppInfo> = synchronized(lock) { cachedApps }
+
+    // Callers join a scan in flight instead of starting a parallel one. useCache = false
+    // still rescans when none is running, so a fresh screen sees newly installed apps.
+    suspend fun loadApps(useCache: Boolean = true): List<AppInfo> {
+        if (useCache) {
+            synchronized(lock) {
+                if (cachedApps.isNotEmpty()) return cachedApps
+            }
+        }
+        val scan = synchronized(lock) {
+            appListScan?.takeIf { it.isActive } ?: scanScope.async {
+                getApps(App.instance).also { apps ->
+                    synchronized(lock) { cachedApps = apps }
+                }
+            }.also { appListScan = it }
+        }
+        return scan.await()
     }
 
     suspend fun getApps(context: Context): List<AppInfo> {
-        cachedApps?.let { return it }
         val result = connectRootServiceAsync(context) ?: return emptyList()
 
         val (binder, _) = result
@@ -35,12 +60,10 @@ object AppList {
             val slice = rootService.getPackages(PackageManager.GET_META_DATA)
             val packages = slice.list
             val pm = context.packageManager
-            val apps = packages.map { pkg ->
+            return packages.map { pkg ->
                 val label = pm.getApplicationLabel(pkg.applicationInfo!!).toString()
                 AppInfo(pkg, label)
             }
-            cachedApps = apps
-            return apps
         } catch (_: Exception) {
             return emptyList()
         } finally {
