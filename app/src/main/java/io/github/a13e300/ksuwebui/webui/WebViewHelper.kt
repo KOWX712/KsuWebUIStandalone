@@ -4,15 +4,20 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.net.InetAddresses
 import android.net.Uri
+import android.os.Build
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.annotation.RequiresApi
+import androidx.core.net.toUri
 import androidx.webkit.WebViewAssetLoader
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.topjohnwu.superuser.nio.FileSystemManager
@@ -27,10 +32,13 @@ import kotlinx.coroutines.runBlocking
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.InetAddress
+import java.util.Locale
 
 private const val WEB_DOMAIN = "mui.kernelsu.org"
 private const val KSU_SCHEME = "ksu"
 private const val ICON_HOST = "icon"
+private const val ERR_LOCAL_NETWORK_PERMISSION_MISSING = "ERR_LOCAL_NETWORK_PERMISSION_MISSING"
 
 private fun loadDownloadJs(context: Context): String = runCatching {
     context.assets.open("webview/download.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
@@ -92,8 +100,20 @@ fun WebUIActivity.initWebView(fs: FileSystemManager?, state: WebUIState) {
         }
         setWebViewClient(createWebViewClient(state, assetLoader))
         webChromeClient = createWebChromeClient(state)
-        loadUrl(state.remoteUrl ?: "https://$WEB_DOMAIN/index.html")
-        evaluateJavascript(loadDownloadJs(context), null)
+        val targetUrl = state.remoteUrl ?: "https://$WEB_DOMAIN/index.html"
+        val performLoad = {
+            loadUrl(targetUrl)
+            evaluateJavascript(loadDownloadJs(context), null)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+            state.remoteUrl != null &&
+            !hasLocalNetworkPermission() &&
+            isLocalNetworkUrl(targetUrl)
+        ) {
+            loadWithLocalNetworkPermission(targetUrl, performLoad)
+        } else {
+            performLoad()
+        }
     }
 }
 
@@ -126,10 +146,8 @@ private fun WebUIActivity.createWebViewClient(
             }
 
             if (assetLoader != null) {
-                return assetLoader.shouldInterceptRequest(url)
-            }
-
-            if (url.host == WEB_DOMAIN) {
+                assetLoader.shouldInterceptRequest(url)?.let { return it }
+            } else if (url.host == WEB_DOMAIN) {
                 val path = url.path?.removePrefix("/") ?: ""
                 if (path == "internal/insets.css") {
                     MonetColorsProvider.updateCss(this@createWebViewClient)
@@ -151,7 +169,32 @@ private fun WebUIActivity.createWebViewClient(
                 }
             }
 
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+                !hasLocalNetworkPermission() &&
+                isLocalNetworkUri(url)
+            ) {
+                val failingMainFrameUrl = if (request.isForMainFrame) url.toString() else null
+                view.post {
+                    requestLocalNetworkPermission(failingMainFrameUrl)
+                }
+            }
+
             return null
+        }
+
+        override fun onReceivedError(
+            view: WebView,
+            request: WebResourceRequest,
+            error: WebResourceError,
+        ) {
+            super.onReceivedError(view, request, error)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
+                error.description?.toString()?.contains(ERR_LOCAL_NETWORK_PERMISSION_MISSING) == true
+            ) {
+                requestLocalNetworkPermission(
+                    failingMainFrameUrl = if (request.isForMainFrame) request.url?.toString() else null
+                )
+            }
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
@@ -182,7 +225,7 @@ private fun WebUIActivity.createWebChromeClient(state: WebUIState): WebChromeCli
             state.filePathCallback = filePathCallback
             val intent = fileChooserParams?.createIntent() ?: Intent(Intent.ACTION_GET_CONTENT).apply { type = "*/*" }
 
-            if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
                 if (intent.type?.startsWith(".") == true) {
                     intent.type = "*/*"
                 }
@@ -236,5 +279,90 @@ private fun WebUIActivity.createWebChromeClient(state: WebUIState): WebChromeCli
                 .show()
             return true
         }
+    }
+}
+
+@RequiresApi(Build.VERSION_CODES.Q)
+internal fun isLocalNetworkUrl(url: String): Boolean {
+    val uri = runCatching { url.toUri() }.getOrNull() ?: return false
+    return isLocalNetworkUri(uri)
+}
+
+@RequiresApi(Build.VERSION_CODES.Q)
+internal fun isLocalNetworkUri(uri: Uri): Boolean {
+    val scheme = uri.scheme?.lowercase(Locale.ROOT)
+    if (scheme != "http" && scheme != "https" && scheme != "ws" && scheme != "wss") {
+        return false
+    }
+    val host = uri.host ?: return false
+    return isLocalNetworkHost(host)
+}
+
+@RequiresApi(Build.VERSION_CODES.Q)
+internal fun isLocalNetworkHost(rawHost: String): Boolean {
+    val unbracketed = rawHost.trim().removePrefix("[").removeSuffix("]")
+    if (unbracketed.isEmpty()) return false
+
+    // Handle percent-encoded or raw IPv6 zone IDs (e.g. fe80::1%25wlan0 or fe80::1%wlan0)
+    val ipCandidate = unbracketed.substringBefore('%')
+    if (InetAddresses.isNumericAddress(ipCandidate)) {
+        return isLocalNetworkAddress(InetAddresses.parseNumericAddress(ipCandidate))
+    }
+
+    val normalizedHost = unbracketed.trimEnd('.').lowercase(Locale.ROOT)
+    return !(normalizedHost.isEmpty() || normalizedHost == "localhost" || normalizedHost.endsWith(".localhost")) && (normalizedHost == "local" ||
+            normalizedHost.endsWith(".local") ||
+            normalizedHost == "home.arpa" ||
+            normalizedHost.endsWith(".home.arpa") ||
+            normalizedHost.endsWith(".lan") ||
+            !normalizedHost.contains('.'))
+}
+
+private fun isLocalNetworkAddress(address: InetAddress): Boolean {
+    val bytes = address.address
+    return when (bytes.size) {
+        4 -> isLocalNetworkIpv4(bytes, 0)
+        16 -> isLocalNetworkIpv6(bytes)
+        else -> false
+    }
+}
+
+private fun isLocalNetworkIpv4(bytes: ByteArray, offset: Int): Boolean {
+    val b0 = bytes[offset].toInt() and 0xFF
+    val b1 = bytes[offset + 1].toInt() and 0xFF
+    val b2 = bytes[offset + 2].toInt() and 0xFF
+    val b3 = bytes[offset + 3].toInt() and 0xFF
+    return when (b0) {
+        10 -> true // 10.0.0.0/8 (RFC 1918)
+        172 if b1 in 16..31 -> true // 172.16.0.0/12 (RFC 1918)
+        192 if b1 == 168 -> true // 192.168.0.0/16 (RFC 1918)
+        169 if b1 == 254 -> true // 169.254.0.0/16 (link-local)
+        100 if b1 in 64..127 -> true // 100.64.0.0/10 (CGNAT)
+        in 224..239 -> true // 224.0.0.0/4 (multicast)
+        255 if b1 == 255 && b2 == 255 && b3 == 255 -> true // broadcast
+        else -> false
+    }
+}
+
+private fun isLocalNetworkIpv6(bytes: ByteArray): Boolean {
+    // IPv4-mapped IPv6 (::ffff:0:0/96)
+    var isIpv4Mapped = true
+    for (i in 0 until 10) {
+        if (bytes[i].toInt() != 0) {
+            isIpv4Mapped = false
+            break
+        }
+    }
+    if (isIpv4Mapped && (bytes[10].toInt() and 0xFF) == 0xFF && (bytes[11].toInt() and 0xFF) == 0xFF) {
+        return isLocalNetworkIpv4(bytes, 12)
+    }
+
+    val b0 = bytes[0].toInt() and 0xFF
+    val b1 = bytes[1].toInt() and 0xFF
+    return when {
+        (b0 and 0xFE) == 0xFC -> true // fc00::/7 (unique local)
+        b0 == 0xFE && (b1 and 0xC0) == 0x80 -> true // fe80::/10 (link-local)
+        b0 == 0xFF -> true // ff00::/8 (multicast)
+        else -> false
     }
 }
