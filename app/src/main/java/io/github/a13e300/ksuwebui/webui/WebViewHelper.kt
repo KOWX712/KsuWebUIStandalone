@@ -44,6 +44,25 @@ private fun loadDownloadJs(context: Context): String = runCatching {
     context.assets.open("webview/download.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
 }.getOrDefault("")
 
+private fun loadErudaJs(context: Context): String = runCatching {
+    context.assets.open("eruda.min.js").bufferedReader(Charsets.UTF_8).use { it.readText() }
+}.getOrDefault("")
+
+internal fun Context.isWebDebuggingEnabled(): Boolean {
+    return getSharedPreferences("settings", Context.MODE_PRIVATE)
+        .getBoolean("enable_web_debugging", BuildConfig.DEBUG)
+}
+
+internal fun Context.injectEruda(view: WebView?) {
+    if (view == null) return
+    val erudaJs = loadErudaJs(this)
+    if (erudaJs.isEmpty()) return
+    view.evaluateJavascript(
+        "if (!window.eruda) {\n$erudaJs\nif (window.eruda) { window.eruda.init(); }\n}",
+        null
+    )
+}
+
 internal fun webUIApps(): List<AppInfo> = runBlocking {
     AppList.loadApps(useCache = true)
 }
@@ -197,11 +216,16 @@ private fun WebUIActivity.createWebViewClient(
             }
         }
 
+        override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+            super.onPageStarted(view, url, favicon)
+            state.isPageFinished = false
+        }
+
         override fun onPageFinished(view: WebView?, url: String?) {
-            val prefs = getSharedPreferences("settings", Context.MODE_PRIVATE)
-            if (prefs.getBoolean("enable_web_debugging", BuildConfig.DEBUG)) {
-                val erudaJs = assets.open("eruda.min.js").bufferedReader().use { it.readText() }
-                view?.evaluateJavascript("if (!window.eruda) { $erudaJs eruda.init(); }", null)
+            super.onPageFinished(view, url)
+            state.isPageFinished = true
+            if (isWebDebuggingEnabled()) {
+                injectEruda(view)
             }
             view?.evaluateJavascript(loadDownloadJs(this@createWebViewClient), null)
         }

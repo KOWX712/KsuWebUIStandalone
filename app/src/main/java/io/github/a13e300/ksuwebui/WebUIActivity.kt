@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.view.WindowManager
+import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -27,6 +28,8 @@ import io.github.a13e300.ksuwebui.services.FileSystemService
 import io.github.a13e300.ksuwebui.ui.MonetColorsProvider
 import io.github.a13e300.ksuwebui.webui.WebUIState
 import io.github.a13e300.ksuwebui.webui.initWebView
+import io.github.a13e300.ksuwebui.webui.injectEruda
+import io.github.a13e300.ksuwebui.webui.isWebDebuggingEnabled
 import io.github.a13e300.ksuwebui.webui.prepareWebView
 import io.github.a13e300.ksuwebui.webui.setupWebUIScreen
 
@@ -228,11 +231,25 @@ class WebUIActivity : ComponentActivity(), FileSystemService.Listener {
 
     override fun onResume() {
         super.onResume()
+        var reloaded = false
         if (reloadOnLocalNetworkResume && hasLocalNetworkPermission()) {
             reloadOnLocalNetworkResume = false
             val targetUrl = pendingLocalNetworkUrl
             pendingLocalNetworkUrl = null
             reloadWebView(targetUrl)
+            reloaded = true
+        }
+        val webView = webUIState.webView
+        if (webView != null) {
+            val enableWebDebugging = isWebDebuggingEnabled()
+            WebView.setWebContentsDebuggingEnabled(enableWebDebugging)
+            if (enableWebDebugging && !reloaded && webUIState.isPageFinished) {
+                webView.evaluateJavascript("Boolean(window.eruda)") { result ->
+                    if (!isDestroyed && !isFinishing && webUIState.webView === webView && result == "false") {
+                        injectEruda(webView)
+                    }
+                }
+            }
         }
     }
 

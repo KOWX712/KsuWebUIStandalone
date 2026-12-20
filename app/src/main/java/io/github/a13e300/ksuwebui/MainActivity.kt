@@ -8,6 +8,7 @@ import android.os.Bundle
 import android.view.LayoutInflater
 import android.view.Menu
 import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -93,6 +94,7 @@ class MainActivity : AppCompatActivity(), FileSystemService.Listener {
             setOnMenuItemClickListener {
                 val newValue = !it.isChecked
                 prefs.edit { putBoolean("enable_web_debugging", newValue) }
+                WebView.setWebContentsDebuggingEnabled(newValue)
                 it.isChecked = newValue
                 true
             }

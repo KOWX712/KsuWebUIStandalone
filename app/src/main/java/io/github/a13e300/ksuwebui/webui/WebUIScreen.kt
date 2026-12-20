@@ -12,6 +12,7 @@ import io.github.a13e300.ksuwebui.WebUIActivity
 
 @SuppressLint("SetJavaScriptEnabled")
 fun WebUIActivity.setupWebUIScreen(state: WebUIState, container: FrameLayout) {
+    WebView.setWebContentsDebuggingEnabled(isWebDebuggingEnabled())
     container.layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
 
     state.webView = WebView(this).apply {

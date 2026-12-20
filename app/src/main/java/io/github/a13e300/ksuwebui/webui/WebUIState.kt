@@ -11,6 +11,7 @@ class WebUIState {
     var moduleName: String = ""
     var insets: Insets = Insets(0, 0, 0, 0)
     var isEdgeToEdgeEnabled = false
+    var isPageFinished = false
     var filePathCallback: android.webkit.ValueCallback<Array<android.net.Uri>>? = null
     var remoteUrl: String? = null
 }
